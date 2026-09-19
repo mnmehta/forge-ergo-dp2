@@ -29,6 +29,13 @@ def compute_retry_params(args, context):
     context.max_attempts = max(1, args.timeout_seconds // args.poll_interval)
     context.health_attempts = max(1, args.health_check_timeout // args.poll_interval)
     context.start_time = time.monotonic()
+
+    # The DSL retry decorator stores its mutable configuration on the task.
+    # Update it from the runtime timeout so ready_timeout is the actual ceiling
+    # instead of being capped by the decorator's static default.
+    wait_for_ready._retry_config["attempts"] = context.max_attempts
+    wait_for_ready._retry_config["delay"] = args.poll_interval
+
     return (
         f"Will poll every {args.poll_interval}s, "
         f"max {context.max_attempts} attempts for readiness, "
@@ -36,7 +43,7 @@ def compute_retry_params(args, context):
     )
 
 
-@retry(attempts=360, delay=10, retry_on_exceptions=True)
+@retry(attempts=1, delay=10, retry_on_exceptions=True)
 @task
 def wait_for_ready(args, context):
     elapsed = time.monotonic() - context.start_time
